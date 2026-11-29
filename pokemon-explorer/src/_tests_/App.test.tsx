@@ -9,6 +9,18 @@ jest.mock("../servicos/buscarPokemons");
 jest.mock("../servicos/buscarTiposPokemon");
 jest.mock("../servicos/buscarMovimentosPokemon");
 jest.mock("../servicos/buscarDetalhesMovimento");
+jest.mock("../servicos/traduzirComMlKit", () => ({
+    traduzirComMlKit: jest.fn().mockRejectedValue(
+        new Error("Tradução indisponível")
+    ),
+}));
+jest.mock("@react-native-async-storage/async-storage", () => ({
+    __esModule: true,
+    default: {
+        getItem: jest.fn().mockResolvedValue(null),
+        setItem: jest.fn().mockResolvedValue(undefined),
+    },
+}));
 
 beforeEach(() => {
     jest.mocked(buscarMovimentosPokemon).mockResolvedValue([]);

@@ -1,4 +1,4 @@
-import { ScrollView, Text, View } from "react-native";
+import { Image, ScrollView, Text, View } from "react-native";
 import { BotaoRetorno } from "../componentes/BotaoRetorno";
 import { buscarDetalhesMovimento } from "../servicos/buscarDetalhesMovimento";
 import { useEffect, useState } from "react";
@@ -7,6 +7,9 @@ import { formatarIdentificacaoPokemon } from "../utils/formatarIdentificacaoPoke
 import { estilos } from "./TelaDetalhesMovimento.styles";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { corDoTipo } from "../utils/corDoTipo";
+import { traduzirComMlKit } from "../servicos/traduzirComMlKit";
+import { traduzirEfeito } from "../servicos/traduzirEfeito";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 type Propriedades = {
     nomeMovimento: string;
@@ -29,12 +32,39 @@ export function TelaDetalhesMovimento({
     const [detalhes, setDetalhes] = useState<Detalhes | null>(null);
     const [erro, setErro] = useState(false);
     const [carregando, setCarregando] = useState(true);
+    const [efeitoTraduzido, setEfeitoTraduzido] = useState<string | null>(null);
+    const [idiomaEfeito, setIdiomaEfeito] = useState<"pt" | "en">("en");
 
     useEffect(() => {
+        let ativa = true;
+
         async function carregarDetalhes() {
+            setDetalhes(null);
+            setEfeitoTraduzido(null);
+            setIdiomaEfeito("en");
+            setErro(false);
+            setCarregando(true);
+
             try {
                 const resultado = await buscarDetalhesMovimento(urlMovimento);
+                if (!ativa) return;
+
                 setDetalhes(resultado);
+                setCarregando(false);
+
+                if (resultado.efeito) {
+                    const traducao = await traduzirEfeito(
+                        resultado.efeito,
+                        traduzirComMlKit,
+                        AsyncStorage
+                    );
+
+                    if (ativa) {
+                        setEfeitoTraduzido(traducao.texto);
+                        setIdiomaEfeito(traducao.idioma);
+                    }
+                }
+
             } catch {
                 setErro(true);
             } finally {
@@ -43,6 +73,11 @@ export function TelaDetalhesMovimento({
         }
 
         carregarDetalhes();
+
+        return () => {
+            ativa = false;
+        };
+
     }, [urlMovimento]);
 
     return (
@@ -81,10 +116,20 @@ export function TelaDetalhesMovimento({
                         </View>
 
                         <View style={estilos.painel}>
-                            <Text style={estilos.tituloPainel}>Efeito (em inglês):</Text>
-                            <Text style={estilos.dado}>
-                                {detalhes.efeito ?? "Descrição indisponível"}
+                            <Text style={estilos.tituloPainel}>
+                                {idiomaEfeito === "pt" ? "Efeito:" : "Efeito (em inglês):"}
                             </Text>
+                            <Text style={estilos.dado}>
+                                {efeitoTraduzido ?? detalhes.efeito ?? "Descrição indisponível"}
+                            </Text>
+                            {idiomaEfeito === "pt" && (
+                                <Image
+                                    source={require("../../assets/google-traducao.png")}
+                                    accessibilityLabel="Tradução fornecida pelo Google Tradutor"
+                                    accessibilityRole="image"
+                                    style={{ width: 176, height: 16, marginTop: 12 }}
+                                />
+                            )}
                         </View>
                     </>
                 )}

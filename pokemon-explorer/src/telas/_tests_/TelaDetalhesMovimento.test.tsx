@@ -2,8 +2,22 @@ import { render, screen } from "@testing-library/react-native";
 import { TelaDetalhesMovimento } from "../TelaDetalhesMovimento";
 import { buscarDetalhesMovimento } from "../../servicos/buscarDetalhesMovimento";
 import { StyleSheet } from "react-native";
+import { traduzirComMlKit } from "../../servicos/traduzirComMlKit";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 jest.mock("../../servicos/buscarDetalhesMovimento");
+jest.mock("../../servicos/traduzirComMlKit", () => ({
+    traduzirComMlKit: jest.fn().mockRejectedValue(
+        new Error("Tradução indisponível")
+    ),
+}));
+jest.mock("@react-native-async-storage/async-storage", () => ({
+    __esModule: true,
+    default: {
+        getItem: jest.fn().mockResolvedValue(null),
+        setItem: jest.fn().mockResolvedValue(undefined),
+    },
+}));
 
 test("mostra a potência recebida para o movimento", async () => {
     jest.mocked(buscarDetalhesMovimento).mockResolvedValue({
@@ -203,4 +217,89 @@ test("usa a cor correspondente ao tipo nos detalhes", async () => {
     const estilo = StyleSheet.flatten(textoTipo.props.style);
 
     expect(estilo.color).toBe("#175A91");
+});
+
+test("mostra o efeito traduzido em português", async () => {
+    jest.mocked(buscarDetalhesMovimento).mockResolvedValue({
+        potencia: 40,
+        precisao: 100,
+        pp: 30,
+        tipo: "electric",
+        efeito: "May paralyze the target.",
+    });
+
+    jest.mocked(traduzirComMlKit).mockResolvedValueOnce(
+        "Pode paralisar o alvo."
+    );
+
+    await render(
+        <TelaDetalhesMovimento
+            nomeMovimento="thunder-shock"
+            urlMovimento="https://pokeapi.co/api/v2/move/84/"
+            nomePokemon="pikachu"
+            urlPokemon="https://pokeapi.co/api/v2/pokemon/25/"
+            aoVoltar={jest.fn()}
+        />
+    );
+
+    expect(await screen.findByText("Pode paralisar o alvo.")).toBeTruthy();
+
+    expect(
+        screen.getByLabelText("Tradução fornecida pelo Google Tradutor")
+    ).toBeTruthy();
+});
+
+test("informa que o efeito está em inglês quando a tradução falha", async () => {
+    jest.mocked(buscarDetalhesMovimento).mockResolvedValue({
+        potencia: 40,
+        precisao: 100,
+        pp: 30,
+        tipo: "electric",
+        efeito: "May paralyze the target.",
+    });
+
+    jest.mocked(traduzirComMlKit).mockRejectedValueOnce(
+        new Error("Modelo indisponível")
+    );
+
+    await render(
+        <TelaDetalhesMovimento
+            nomeMovimento="thunder-shock"
+            urlMovimento="https://pokeapi.co/api/v2/move/84/"
+            nomePokemon="pikachu"
+            urlPokemon="https://pokeapi.co/api/v2/pokemon/25/"
+            aoVoltar={jest.fn()}
+        />
+    );
+
+    expect(await screen.findByText("May paralyze the target.")).toBeTruthy();
+    expect(screen.getByText("Efeito (em inglês):")).toBeTruthy();
+});
+
+test("mostra uma tradução salva sem chamar o ML Kit", async () => {
+    jest.mocked(buscarDetalhesMovimento).mockResolvedValue({
+        potencia: 40,
+        precisao: 100,
+        pp: 30,
+        tipo: "electric",
+        efeito: "May paralyze the target.",
+    });
+
+    jest.mocked(AsyncStorage.getItem).mockResolvedValueOnce(
+        "Pode paralisar o alvo."
+    );
+    jest.mocked(traduzirComMlKit).mockClear();
+
+    await render(
+        <TelaDetalhesMovimento
+            nomeMovimento="thunder-shock"
+            urlMovimento="https://pokeapi.co/api/v2/move/84/"
+            nomePokemon="pikachu"
+            urlPokemon="https://pokeapi.co/api/v2/pokemon/25/"
+            aoVoltar={jest.fn()}
+        />
+    );
+
+    expect(await screen.findByText("Pode paralisar o alvo.")).toBeTruthy();
+    expect(traduzirComMlKit).not.toHaveBeenCalled();
 });
